@@ -1,6 +1,6 @@
 # KANGA+ - Application de contrôle parental (Mode Fort)
 
-Cette application mobile est conçue pour Android, avec pour objectif de bloquer l'accès aux sites de paris sportifs **et** aux réseaux sociaux (dont X/Twitter) afin de protéger la sobriété numérique.
+Cette application mobile est conçue pour Android, avec pour objectif de bloquer l'accès aux sites et applications de paris sportifs, adultes et bien d'autres afin de protéger la sobriété numérique.
 
 ## 🛡️ Fonctionnalités du Mode Fort
 
