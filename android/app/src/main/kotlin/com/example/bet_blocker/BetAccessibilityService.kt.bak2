@@ -1,4 +1,4 @@
-package com.example.bet_blocker
+package com.example.kanga_plus
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context

@@ -1,4 +1,4 @@
-﻿package com.example.bet_blocker
+﻿package com.example.kanga_plus
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
@@ -18,7 +18,8 @@ class BetAccessibilityService : AccessibilityService() {
     )
 
     private val defaultKeywords = listOf(
-        "betclic", "winamax", "unibet", "pmu", "parionsport", "zebet", "bwin", "pokerstars"
+        "betclic", "winamax", "unibet", "pmu", "parionsport", "zebet", "bwin", "pokerstars",
+        "twitter.com", "x.com", "paris", "casino"
     )
 
     private fun getBlockedKeywords(): List<String> {
@@ -34,7 +35,7 @@ class BetAccessibilityService : AccessibilityService() {
             val packageName = event.packageName?.toString() ?: return
 
             if (defaultBlockedPackages.contains(packageName)) {
-                Toast.makeText(this, "âš ï¸ AccÃ¨s bloquÃ© par BetBlocker (Mode Fort)", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "âš ï¸ AccÃ¨s bloquÃ© par KANGA+ (Mode Fort)", Toast.LENGTH_LONG).show()
                 performGlobalAction(GLOBAL_ACTION_HOME)
             }
         }
@@ -50,7 +51,7 @@ class BetAccessibilityService : AccessibilityService() {
         for (keyword in currentBlockedKeywords) {
             if (text.contains(keyword) && (text.contains("http") || text.contains("www.") || text.contains("paris") || text.contains("cote"))) {
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                Toast.makeText(this, "âš ï¸ Site bloquÃ© par BetBlocker : $keyword", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "âš ï¸ Site bloquÃ© par KANGA+ : $keyword", Toast.LENGTH_LONG).show()
                 break
             }
         }

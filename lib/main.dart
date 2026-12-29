@@ -15,7 +15,7 @@ class BetBlockerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'BetBlocker - Mode Fort',
+      title: 'KANGA+ - Mode Fort',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.red,
@@ -39,10 +39,11 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _isAntiUninstallActive = false;
   List<String> _customBlockedKeywords = [
-    'betclic', 'winamax', 'unibet', 'pmu', 'parionsport', 'zebet', 'bwin'
+    'betclic', 'winamax', 'unibet', 'pmu', 'parionsport', 'zebet', 'bwin',
+    'twitter.com', 'x.com', 'facebook.com', 'instagram.com'
   ];
   final TextEditingController _keywordController = TextEditingController();
-  static const platform = MethodChannel('com.example.betblocker/control');
+  static const platform = MethodChannel('com.example.kanga_plus/control');
 
   @override
   void initState() {
@@ -265,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('BetBlocker - Mode Fort & Anti-Désinstallation'),
+        title: const Text('KANGA+ - Mode Fort & Anti-Désinstallation'),
         centerTitle: true,
       ),
       body: Padding(

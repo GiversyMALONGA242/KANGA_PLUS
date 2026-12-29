@@ -1,5 +1,5 @@
-name: bet_blocker
-description: "Application anti-paris sportifs avec mode fort sur Android."
+name: kanga_plus
+description: "Application de contrôle parental bloquant les paris et l'accès aux réseaux sociaux."
 publish_to: 'none'
 version: 1.0.0+1
 

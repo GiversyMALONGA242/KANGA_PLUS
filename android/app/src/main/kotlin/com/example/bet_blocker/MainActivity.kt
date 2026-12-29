@@ -1,4 +1,4 @@
-﻿package com.example.bet_blocker
+﻿package com.example.kanga_plus
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -9,7 +9,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity() {
-    private val CHANNEL = "com.example.betblocker/control"
+    private val CHANNEL = "com.example.kanga_plus/control"
 
     override fun configureFlutterEngine(flutterEngine: io.flutter.embedding.engine.FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
