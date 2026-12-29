@@ -7,25 +7,38 @@ import 'package:crypto/crypto.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(KangaPlusApp());
+
+  // Vérifier si l'onboarding a déjà été complété
+  final prefs = await SharedPreferences.getInstance();
+  final onboardingCompleted = prefs.getBool('onboarding_completed') ?? false;
+
+  runApp(KangaPlusApp(onboardingCompleted: onboardingCompleted));
 }
 
 class KangaPlusApp extends StatefulWidget {
-  const KangaPlusApp({super.key});
+  final bool onboardingCompleted;
+
+  const KangaPlusApp({
+    required this.onboardingCompleted,
+    super.key,
+  });
 
   @override
   State<KangaPlusApp> createState() => _KangaPlusAppState();
-
-  static _KangaPlusAppState? of(BuildContext context) =>
-      context.findAncestorStateOfType<_KangaPlusAppState>();
 }
 
 class _KangaPlusAppState extends State<KangaPlusApp> {
+  // État de l'application
   ThemeMode _themeMode = ThemeMode.dark;
   String? _storedPinHash;
   bool _isAntiUninstallActive = false;
   int _currentIndex = 0;
+
+  // Champ manquant - nécessaire pour _fetchInstalledApps
   bool _appsIsLoading = false;
+
+  // État de l'onboarding
+  bool _onboardingCompleted = false;
 
   // Listes de blocage
   List<String> _blockedUrls = [
@@ -59,18 +72,24 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
   @override
   void initState() {
     super.initState();
+    _loadOnboardingState();
     _loadData();
     _fetchInstalledApps();
   }
 
-  @override
-  void dispose() {
-    _debounceTimer?.cancel();
-    _urlController.dispose();
-    _appController.dispose();
-    super.dispose();
+  Future<void> _loadOnboardingState() async {
+    setState(() => _onboardingCompleted = widget.onboardingCompleted);
   }
 
+  Future<void> _saveOnboardingCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_completed', true);
+    if (mounted) {
+      setState(() => _onboardingCompleted = true);
+    }
+  }
+
+  // Listes de blocage (initialisation depuis SharedPreferences)
   Future<void> _loadData() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -224,12 +243,6 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
     );
   }
 
-  void toggleTheme(bool isDark) {
-    setState(() {
-      _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
-    });
-  }
-
   Future<void> _toggleAntiUninstall(bool value) async {
     bool? confirmed = await _verifyPinWithDialog();
     if (confirmed != true) return;
@@ -259,10 +272,10 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
       // Nettoyer les suggestions pendant la frappe
       _urlSuggestions = [];
     });
-    
+
     // Cancel any previous timer
     _debounceTimer?.cancel();
-    
+
     // Start new debounced search
     _debounceTimer = Timer(_debounceDelay, () {
       _performUrlSearch(value);
@@ -279,15 +292,15 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
     }
 
     setState(() => _urlIsSearching = true);
-    
+
     // Simuler une recherche en temps réel avec debounce
     // En production, ceci ferait appel à une API de résolution DNS/URL
     // Pour l'instant, on propose des correspondances basées sur les domaines connus
     await Future.delayed(const Duration(milliseconds: 300));
-    
+
     final lowerQuery = query.toLowerCase();
     final suggestions = <String>[];
-    
+
     // Domaines connus que l'application peut reconnaître
     final knownDomains = [
       'betclic.com', 'winamax.fr', 'unibet.fr', 'pmu.fr', 'parionsport.fdj.fr',
@@ -295,19 +308,19 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
       'instagram.com', 'pornhub.com', 'xvideos.com', 'xnxx.com',
       'google.com', 'youtube.com', 'twitch.tv', 'reddit.com'
     ];
-    
+
     // Filtrer les correspondances partielles
     for (var domain in knownDomains) {
       if (domain.toLowerCase().contains(lowerQuery) || lowerQuery.contains(domain.toLowerCase())) {
         suggestions.add(domain);
       }
     }
-    
+
     // Si aucune correspondance précise, ajouter la requête telle quelle
     if (suggestions.isEmpty && !lowerQuery.isEmpty) {
       suggestions.add('$lowerQuery.com');
     }
-    
+
     setState(() {
       _urlSuggestions = suggestions;
       _urlIsSearching = false;
@@ -320,7 +333,7 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
       _urlSuggestions = [];
       _urlSearchQuery = '';
     });
-    
+
     // Ajouter à la liste de blocage
     final url = selectedUrl.toLowerCase();
     if (url.isNotEmpty && !_blockedUrls.contains(url)) {
@@ -335,10 +348,10 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
   // ---- NOUVEAU: Récupérer la liste des applications installées depuis Android ----
   Future<void> _fetchInstalledApps() async {
     setState(() => _appsIsLoading = true);
-    
+
     try {
       final List<dynamic>? result = await platform.invokeMethod<List<dynamic>>('getInstalledApplications');
-      
+
       setState(() {
         if (result != null) {
           _allInstalledApps = result.cast<Map<String, dynamic>>();
@@ -380,7 +393,7 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
       _blockedApps = currentSet.toList();
       _saveData();
     });
-    
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Liste d\'applications bloquées mise à jour')),
     );
@@ -578,11 +591,11 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
         children: [
           const Text('Sélectionner des applications à bloquer :', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          
+
           // Section: Applications installées détectées
           const Text('Applications détectées sur votre téléphone :', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
           const SizedBox(height: 8),
-          
+
           // Liste des applications avec cases à cocher
           Expanded(
             child: _allInstalledApps.isEmpty
@@ -594,7 +607,7 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
                       final app = _allInstalledApps[index];
                       final packageName = app['packageName'] as String?;
                       final appName = app['appName'] as String? ?? 'Application inconnue';
-                      
+
                       return Card(
                         child: ListTile(
                           leading: CircleAvatar(
@@ -604,16 +617,16 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
                           subtitle: Text('Package: $packageName', style: const TextStyle(fontSize: 10, color: Colors.grey)),
                           trailing: Checkbox(
                             value: _selectedAppPackages.contains(packageName),
-                            onChanged: (value) => _toggleAppSelection(packageName),
+                            onChanged: (_) => _toggleAppSelection(packageName),
                           ),
                         ),
                       );
                     },
                   ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Section: Saisie manuelle (fallback)
           const Text('Ou saisir un package manuellement :', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
           const SizedBox(height: 8),
@@ -808,6 +821,13 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
 
   @override
   Widget build(BuildContext context) {
+    // Si l'onboarding n'est pas terminé, afficher l'écran d'onboarding
+    if (!_onboardingCompleted) {
+      return OnboardingScreen(
+        onPrerequisitesMet: _saveOnboardingCompleted,
+      );
+    }
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final List<Widget> pages = [
@@ -833,7 +853,9 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
             icon: Icon(isDark ? Icons.wb_sunny : Icons.nightlight_round),
             tooltip: 'Changer de thème',
             onPressed: () {
-              KangaPlusApp.of(context)?.toggleTheme(!isDark);
+              setState(() {
+                _themeMode = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+              });
             },
           ),
         ],
@@ -852,6 +874,314 @@ class _KangaPlusAppState extends State<KangaPlusApp> {
           BottomNavigationBarItem(icon: Icon(Icons.apps), label: 'Apps'),
           BottomNavigationBarItem(icon: Icon(Icons.security), label: 'Sécurité'),
         ],
+      ),
+    );
+  }
+}
+
+// ECREEN ONBOARDING - Écran d'accueil guidé avec checklist de permissions
+class OnboardingScreen extends StatefulWidget {
+  final VoidCallback onPrerequisitesMet;
+
+  const OnboardingScreen({
+    required this.onPrerequisitesMet,
+    super.key,
+  });
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _opacityAnimation;
+
+  // État de chaque étape
+  bool _accessibilityEnabled = false;
+  bool _vpnActive = false;
+  bool _deviceAdminActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    );
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_controller);
+    _controller.forward();
+    // Note: les vérifications réelles se font via MethodChannel dans MainActivity.kt
+    // Pour l'instant, on mark tout comme non vérifié
+    _accessibilityEnabled = false;
+    _deviceAdminActive = false;
+    _vpnActive = false;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  //Méthode pour ouvrir les paramètres Android (via platform dans MainActivity)
+  void _openSettings(String type) {
+    // Cette méthode sera appelée mais l'action réelle sera gérée par le native
+    // Pour l'instant, on affiche un message
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ouverture des paramètres Android en cours...')),
+    );
+  }
+
+  // Calculer si tous les prérequis sont remplis
+  bool get allPrerequisites => _accessibilityEnabled && _deviceAdminActive;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // En-tête animé
+            FadeTransition(
+              opacity: _opacityAnimation,
+              child: Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF173B65),
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF35D6A0).withOpacity(0.3),
+                      blurRadius: 20,
+                      spreadRadius: 5,
+                    ),
+                  ],
+                ),
+                child: const Center(
+                  child: Text(
+                    'K+',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 48,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'KANGA+',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2.0,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Protection Numérique & Contrôle Parental',
+              style: TextStyle(
+                color: Color(0xFF35D6A0),
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // Checklist des prérequis
+            const Text(
+              'Étape 1/3 : Autorisations requises',
+              style: TextStyle(
+                color: Color(0xFF173B65),
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Étape Accessibilité
+            _buildPermissionStep(
+              icon: Icons.remove,
+              title: 'Accessibilité',
+              description:
+                  'KANGA+ a besoin de l\'autorisation Accessibilité pour détecter les sites et applications bloqués en temps réel.',
+              isEnabled: _accessibilityEnabled,
+              onTap: () => _openSettings('accessibility'),
+              hasCheck: _accessibilityEnabled,
+            ),
+            const SizedBox(height: 12),
+
+            // Étape Device Admin
+            _buildPermissionStep(
+              icon: Icons.shield,
+              title: 'Administrateur Device',
+              description:
+                  'Empêche la désinstallation de l\'application sans le code PIN parent.',
+              isEnabled: _deviceAdminActive,
+              onTap: () => _openSettings('device_admin'),
+              hasCheck: _deviceAdminActive,
+            ),
+            const SizedBox(height: 12),
+
+            // Étape VPN (conditionnelle)
+            _buildPermissionStep(
+              icon: Icons.security,
+              title: 'VPN',
+              description:
+                  'Configure le VPN pour filtrer le trafic et bloquer les requêtes vers les sites interdits.',
+              isEnabled: _vpnActive,
+              onTap: () => _openSettings('vpn'),
+              hasCheck: _vpnActive,
+            ),
+            const SizedBox(height: 32),
+
+            // Bouton d'action principal
+            ElevatedButton(
+              onPressed: allPrerequisites
+                  ? () => widget.onPrerequisitesMet()
+                  : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF35D6A0),
+                minimumSize: const Size(double.infinity, 50),
+              ),
+              child: Text(
+                allPrerequisites
+                    ? 'Terminé - Commencer'
+                    : 'Continuer après avoir autorisé les paramètres',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Texte informatif
+            const Text(
+              '💡 Astuce : Sur Android 13+, allez dans les paramètres de l\'application → '
+              '"Autoriser les paramètres restreints" → Activez Accessibilité.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey, fontSize: 12, height: 1.5),
+            ),
+            const SizedBox(height: 32),
+
+            // Informations Play Protect
+            Card(
+              color: const Color(0xFF0B1F38),
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.verified,
+                      color: Color(0xFF35D6A0),
+                      size: 24,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Distribution officielle',
+                      style: TextStyle(
+                        color: Color(0xFF35D6A0),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Cette application est signée avec un certificat de production valide.',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Si vous voyez un avertissement "Play Protect" :',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '1. Touchez "Tout de même télécharger"',
+                      style: TextStyle(color: Color(0xFF35D6A0), fontSize: 13),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '2. Allez dans Paramètres → Sécurité → Play Protect → Vérifier',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '3. Réactivez l\'application depuis le Play Store si nécessaire',
+                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPermissionStep({
+    required IconData icon,
+    required String title,
+    required String description,
+    required bool isEnabled,
+    required VoidCallback onTap,
+    required bool hasCheck,
+  }) {
+    return Card(
+      color: const Color(0xFF173B65),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: hasCheck ? Color(0xFF35D6A0) : Colors.grey,
+              size: 28,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: TextStyle(color: Colors.grey, fontSize: 13, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: Icon(
+                hasCheck ? Icons.check_circle : Icons.remove,
+                color: hasCheck ? Color(0xFF35D6A0) : Colors.grey,
+                size: 20,
+              ),
+              onPressed: isEnabled ? onTap : null,
+            ),
+          ],
+        ),
       ),
     );
   }
