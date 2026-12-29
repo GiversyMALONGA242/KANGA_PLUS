@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'package:crypto/crypto.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const KangaPlusApp());
+  runApp(KangaPlusApp());
 }
 
 class KangaPlusApp extends StatefulWidget {
@@ -21,153 +22,10 @@ class KangaPlusApp extends StatefulWidget {
 
 class _KangaPlusAppState extends State<KangaPlusApp> {
   ThemeMode _themeMode = ThemeMode.dark;
-
-  void toggleTheme(bool isDark) {
-    setState(() {
-      _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'KANGA+ - Contrôle Parental & Sécurité',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF173B65),
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF5F6FA),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF173B65),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0B1F38),
-      ),
-      themeMode: _themeMode,
-      home: const SplashScreen(),
-      debugShowCheckedModeBanner: false,
-    );
-  }
-}
-
-// 1. SPLASH SCREEN ANIMÉ
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _opacityAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_controller);
-    _controller.forward();
-
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B1F38),
-      body: Center(
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF173B65),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF35D6A0).withOpacity(0.3),
-                      blurRadius: 20,
-                      spreadRadius: 5,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Text(
-                    'K+',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'KANGA+',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.0,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Protection Numérique & Contrôle Parental',
-                style: TextStyle(
-                  color: Color(0xFF35D6A0),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 1.0,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// 2. HOME SCREEN PRINCIPAL AVEC DRAWER & TABS
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
-  bool _isAntiUninstallActive = false;
   String? _storedPinHash;
+  bool _isAntiUninstallActive = false;
+  int _currentIndex = 0;
+  bool _appsIsLoading = false;
 
   // Listes de blocage
   List<String> _blockedUrls = [
@@ -187,12 +45,30 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _appController = TextEditingController();
 
+  // État de la recherche URL
+  String _urlSearchQuery = '';
+  List<String> _urlSuggestions = [];
+  bool _urlIsSearching = false;
+
+  // État des applications installées
+  List<Map<String, dynamic>> _allInstalledApps = [];
+  List<String> _selectedAppPackages = [];
+
   static const platform = MethodChannel('com.example.kanga_plus/control');
 
   @override
   void initState() {
     super.initState();
     _loadData();
+    _fetchInstalledApps();
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    _urlController.dispose();
+    _appController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -348,6 +224,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void toggleTheme(bool isDark) {
+    setState(() {
+      _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
+    });
+  }
+
   Future<void> _toggleAntiUninstall(bool value) async {
     bool? confirmed = await _verifyPinWithDialog();
     if (confirmed != true) return;
@@ -367,105 +249,140 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  // ---- NOUVEAU: Recherche URL en direct avec debounce ----
+  Timer? _debounceTimer;
+  static const _debounceDelay = Duration(milliseconds: 500);
 
-    final List<Widget> pages = [
-      _buildDashboardTab(),
-      _buildUrlsTab(),
-      _buildAppsTab(),
-      _buildSecurityTab(),
-      _buildAboutTab(),
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text([
-          'Tableau de bord KANGA+',
-          'Blocage Sites & URLs',
-          'Applications Bloquées',
-          'Sécurité & Code PIN',
-          'À propos & Fonctionnement'
-        ][_currentIndex]),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: Icon(isDark ? Icons.wb_sunny : Icons.nightlight_round),
-            tooltip: 'Changer de thème',
-            onPressed: () {
-              KangaPlusApp.of(context)?.toggleTheme(!isDark);
-            },
-          ),
-        ],
-      ),
-      drawer: _buildDrawer(isDark),
-      body: pages[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex > 3 ? 3 : _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: const Color(0xFF35D6A0),
-        unselectedItemColor: Colors.grey,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Accueil'),
-          BottomNavigationBarItem(icon: Icon(Icons.web), label: 'Sites'),
-          BottomNavigationBarItem(icon: Icon(Icons.apps), label: 'Apps'),
-          BottomNavigationBarItem(icon: Icon(Icons.security), label: 'Sécurité'),
-        ],
-      ),
-    );
+  void _onUrlChanged(String value) {
+    _urlSearchQuery = value;
+    setState(() {
+      // Nettoyer les suggestions pendant la frappe
+      _urlSuggestions = [];
+    });
+    
+    // Cancel any previous timer
+    _debounceTimer?.cancel();
+    
+    // Start new debounced search
+    _debounceTimer = Timer(_debounceDelay, () {
+      _performUrlSearch(value);
+    });
   }
 
-  Widget _buildDrawer(bool isDark) {
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          UserAccountsDrawerHeader(
-            decoration: const BoxDecoration(
-              color: Color(0xFF173B65),
-            ),
-            accountName: const Text('KANGA+ Protection', style: TextStyle(fontWeight: FontWeight.bold)),
-            accountEmail: const Text('Contrôle Parental & Adulte -18'),
-            currentAccountPicture: CircleAvatar(
-              backgroundColor: const Color(0xFF35D6A0),
-              child: const Text('K+', style: TextStyle(color: Color(0xFF0B1F38), fontWeight: FontWeight.bold, fontSize: 22)),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.dashboard),
-            title: const Text('Tableau de bord'),
-            selected: _currentIndex == 0,
-            onTap: () { setState(() => _currentIndex = 0); Navigator.pop(context); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.web),
-            title: const Text('Bloquer des Sites & URLs (-18, Paris)'),
-            selected: _currentIndex == 1,
-            onTap: () { setState(() => _currentIndex = 1); Navigator.pop(context); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.apps),
-            title: const Text('Bloquer des Applications mobiles'),
-            selected: _currentIndex == 2,
-            onTap: () { setState(() => _currentIndex = 2); Navigator.pop(context); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.security),
-            title: const Text('Sécurité & Gestion du Code PIN'),
-            selected: _currentIndex == 3,
-            onTap: () { setState(() => _currentIndex = 3); Navigator.pop(context); },
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.info),
-            title: const Text('À propos & Mode d\'emploi'),
-            selected: _currentIndex == 4,
-            onTap: () { setState(() => _currentIndex = 4); Navigator.pop(context); },
-          ),
-        ],
-      ),
+  void _performUrlSearch(String query) async {
+    if (query.isEmpty) {
+      setState(() {
+        _urlSuggestions = [];
+        _urlIsSearching = false;
+      });
+      return;
+    }
+
+    setState(() => _urlIsSearching = true);
+    
+    // Simuler une recherche en temps réel avec debounce
+    // En production, ceci ferait appel à une API de résolution DNS/URL
+    // Pour l'instant, on propose des correspondances basées sur les domaines connus
+    await Future.delayed(const Duration(milliseconds: 300));
+    
+    final lowerQuery = query.toLowerCase();
+    final suggestions = <String>[];
+    
+    // Domaines connus que l'application peut reconnaître
+    final knownDomains = [
+      'betclic.com', 'winamax.fr', 'unibet.fr', 'pmu.fr', 'parionsport.fdj.fr',
+      'zebet.fr', 'bwin.fr', 'twitter.com', 'x.com', 'facebook.com',
+      'instagram.com', 'pornhub.com', 'xvideos.com', 'xnxx.com',
+      'google.com', 'youtube.com', 'twitch.tv', 'reddit.com'
+    ];
+    
+    // Filtrer les correspondances partielles
+    for (var domain in knownDomains) {
+      if (domain.toLowerCase().contains(lowerQuery) || lowerQuery.contains(domain.toLowerCase())) {
+        suggestions.add(domain);
+      }
+    }
+    
+    // Si aucune correspondance précise, ajouter la requête telle quelle
+    if (suggestions.isEmpty && !lowerQuery.isEmpty) {
+      suggestions.add('$lowerQuery.com');
+    }
+    
+    setState(() {
+      _urlSuggestions = suggestions;
+      _urlIsSearching = false;
+    });
+  }
+
+  void _onUrlSelected(String selectedUrl) {
+    setState(() {
+      _urlController.text = selectedUrl;
+      _urlSuggestions = [];
+      _urlSearchQuery = '';
+    });
+    
+    // Ajouter à la liste de blocage
+    final url = selectedUrl.toLowerCase();
+    if (url.isNotEmpty && !_blockedUrls.contains(url)) {
+      setState(() => _blockedUrls.add(url));
+      _saveData();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Site ajouté à la liste noire')),
+      );
+    }
+  }
+
+  // ---- NOUVEAU: Récupérer la liste des applications installées depuis Android ----
+  Future<void> _fetchInstalledApps() async {
+    setState(() => _appsIsLoading = true);
+    
+    try {
+      final List<dynamic>? result = await platform.invokeMethod<List<dynamic>>('getInstalledApplications');
+      
+      setState(() {
+        if (result != null) {
+          _allInstalledApps = result.cast<Map<String, dynamic>>();
+        } else {
+          _allInstalledApps = [];
+        }
+        _appsIsLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _allInstalledApps = [];
+        _appsIsLoading = false;
+      });
+      // Fallback: continuer avec une liste vide, l'utilisateur peut saisir manuellement
+    }
+  }
+
+  // Méthode pour basculer la sélection d'une application
+  void _toggleAppSelection(String? packageName) {
+    if (packageName == null) return;
+    setState(() {
+      if (_selectedAppPackages.contains(packageName)) {
+        _selectedAppPackages.remove(packageName);
+      } else {
+        _selectedAppPackages.add(packageName);
+      }
+    });
+  }
+
+  // Méthode pour appliquer les applications sélectionnées
+  Future<void> _applySelectedApps() async {
+    // Mettre à jour la liste bloquée
+    setState(() {
+      // Garder les anciennes applications + nouvelles sélectionnées
+      final currentSet = _blockedApps.toSet();
+      for (var pkg in _selectedAppPackages) {
+        currentSet.add(pkg);
+      }
+      _blockedApps = currentSet.toList();
+      _saveData();
+    });
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Liste d\'applications bloquées mise à jour')),
     );
   }
 
@@ -532,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ONGLET 2 : SITES & URLS (-18, PARIS)
+  // ONGLET 2 : SITES & URLS (-18, PARIS) - AVEC RECHERCHE EN DIRECT
   Widget _buildUrlsTab() {
     return Padding(
       padding: const EdgeInsets.all(16.0),
@@ -541,33 +458,85 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           const Text('Ajouter un site ou URL complet à bloquer :', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
+          // Barre de recherche avec suggestions en direct
+          TextField(
+            controller: _urlController,
+            decoration: InputDecoration(
+              hintText: 'ex: sitederencontre.com ou xvideos.com',
+              border: OutlineInputBorder(),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              // Indicateur de chargement
+              suffixIcon: _urlIsSearching
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              // Afficher la query courante
+              labelText: _urlSearchQuery.isNotEmpty ? 'Recherche: $_urlSearchQuery' : null,
+            ),
+            onChanged: _onUrlChanged,
+          ),
+          const SizedBox(height: 8),
+          // Boutons d'action
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _urlController,
-                  decoration: const InputDecoration(
-                    hintText: 'ex: sitederencontre.com ou xvideos.com',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                child: ElevatedButton(
+                  onPressed: () {
+                    final url = _urlController.text.trim().toLowerCase();
+                    if (url.isNotEmpty && !_blockedUrls.contains(url)) {
+                      setState(() => _blockedUrls.add(url));
+                      _urlController.clear();
+                      _urlSuggestions = [];
+                      _urlSearchQuery = '';
+                      _saveData();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Site ajouté à la liste noire')),
+                      );
+                    }
+                  },
+                  child: const Text('Bloquer'),
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: () {
-                  String url = _urlController.text.trim().toLowerCase();
-                  if (url.isNotEmpty && !_blockedUrls.contains(url)) {
-                    setState(() => _blockedUrls.add(url));
+              // Bouton de rafraîchir/clear suggestions
+              if (_urlSuggestions.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _urlSuggestions = []);
                     _urlController.clear();
-                    _saveData();
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Site ajouté à la liste noire')));
-                  }
-                },
-                child: const Text('Bloquer'),
-              ),
+                    _urlSearchQuery = '';
+                  },
+                  child: const Text('Effacer'),
+                ),
             ],
           ),
+          const SizedBox(height: 16),
+          // Résultats de recherche
+          if (_urlIsSearching)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8.0),
+              child: Text('Recherche en cours...', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            )
+          else if (_urlSuggestions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: Wrap(
+                spacing: 8.0,
+                children: _urlSuggestions.map((suggestion) {
+                  return FilterChip(
+                    label: Text(suggestion),
+                    selected: _urlController.text.toLowerCase() == suggestion.toLowerCase(),
+                    onSelected: (selected) {
+                      _onUrlSelected(suggestion);
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
           const SizedBox(height: 16),
           const Text('Domaines & URLs bloqués (-18, Paris, Réseaux sociaux) :', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -600,14 +569,53 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ONGLET 3 : APPLICATIONS MOBILES
+  // ONGLET 3 : APPLICATIONS MOBILES - LISTE RÉELLE INSTALLÉES
   Widget _buildAppsTab() {
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Bloquer une application installée (Nom de package) :', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('Sélectionner des applications à bloquer :', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          
+          // Section: Applications installées détectées
+          const Text('Applications détectées sur votre téléphone :', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          const SizedBox(height: 8),
+          
+          // Liste des applications avec cases à cocher
+          Expanded(
+            child: _allInstalledApps.isEmpty
+                ? const Text('Aucune application détectée. Veuillez saisir manuellement un package.', 
+                    style: TextStyle(fontStyle: FontStyle.italic, color: Colors.grey))
+                : ListView.builder(
+                    itemCount: _allInstalledApps.length,
+                    itemBuilder: (context, index) {
+                      final app = _allInstalledApps[index];
+                      final packageName = app['packageName'] as String?;
+                      final appName = app['appName'] as String? ?? 'Application inconnue';
+                      
+                      return Card(
+                        child: ListTile(
+                          leading: CircleAvatar(
+                            child: Text(packageName?.substring(0, 2) ?? '?'),
+                          ),
+                          title: Text(appName),
+                          subtitle: Text('Package: $packageName', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                          trailing: Checkbox(
+                            value: _selectedAppPackages.contains(packageName),
+                            onChanged: (value) => _toggleAppSelection(packageName),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          
+          const SizedBox(height: 16),
+          
+          // Section: Saisie manuelle (fallback)
+          const Text('Ou saisir un package manuellement :', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -624,12 +632,14 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 8),
               ElevatedButton(
                 onPressed: () {
-                  String app = _appController.text.trim();
+                  final app = _appController.text.trim();
                   if (app.isNotEmpty && !_blockedApps.contains(app)) {
                     setState(() => _blockedApps.add(app));
                     _appController.clear();
                     _saveData();
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Application bloquée avec succès')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Application bloquée avec succès')),
+                    );
                   }
                 },
                 child: const Text('Bloquer'),
@@ -662,6 +672,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
+          ),
+          const SizedBox(height: 24),
+          // Bouton appliquer la sélection
+          ElevatedButton(
+            onPressed: _applySelectedApps,
+            child: const Text('Appliquer la sélection d\'applications'),
           ),
         ],
       ),
@@ -733,6 +749,108 @@ class _HomeScreenState extends State<HomeScreen> {
             '4. Surveillance mobile : Saisissez les packages des applications Android à bloquer.',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDrawer(bool isDark) {
+    return Drawer(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          UserAccountsDrawerHeader(
+            decoration: const BoxDecoration(
+              color: Color(0xFF173B65),
+            ),
+            accountName: const Text('KANGA+ Protection', style: TextStyle(fontWeight: FontWeight.bold)),
+            accountEmail: const Text('Contrôle Parental & Adulte -18'),
+            currentAccountPicture: CircleAvatar(
+              backgroundColor: const Color(0xFF35D6A0),
+              child: const Text('K+', style: TextStyle(color: Color(0xFF0B1F38), fontWeight: FontWeight.bold, fontSize: 22)),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.dashboard),
+            title: const Text('Tableau de bord'),
+            selected: _currentIndex == 0,
+            onTap: () { setState(() => _currentIndex = 0); Navigator.pop(context); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.web),
+            title: const Text('Bloquer des Sites & URLs (-18, Paris)'),
+            selected: _currentIndex == 1,
+            onTap: () { setState(() => _currentIndex = 1); Navigator.pop(context); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.apps),
+            title: const Text('Bloquer des Applications mobiles'),
+            selected: _currentIndex == 2,
+            onTap: () { setState(() => _currentIndex = 2); Navigator.pop(context); },
+          ),
+          ListTile(
+            leading: const Icon(Icons.security),
+            title: const Text('Sécurité & Gestion du Code PIN'),
+            selected: _currentIndex == 3,
+            onTap: () { setState(() => _currentIndex = 3); Navigator.pop(context); },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.info),
+            title: const Text('À propos & Mode d\'emploi'),
+            selected: _currentIndex == 4,
+            onTap: () { setState(() => _currentIndex = 4); Navigator.pop(context); },
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final List<Widget> pages = [
+      _buildDashboardTab(),
+      _buildUrlsTab(),
+      _buildAppsTab(),
+      _buildSecurityTab(),
+      _buildAboutTab(),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text([
+          'Tableau de bord KANGA+',
+          'Blocage Sites & URLs',
+          'Applications Bloquées',
+          'Sécurité & Code PIN',
+          'À propos & Fonctionnement'
+        ][_currentIndex]),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(isDark ? Icons.wb_sunny : Icons.nightlight_round),
+            tooltip: 'Changer de thème',
+            onPressed: () {
+              KangaPlusApp.of(context)?.toggleTheme(!isDark);
+            },
+          ),
+        ],
+      ),
+      drawer: _buildDrawer(isDark),
+      body: pages[_currentIndex],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentIndex > 3 ? 3 : _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: const Color(0xFF35D6A0),
+        unselectedItemColor: Colors.grey,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Accueil'),
+          BottomNavigationBarItem(icon: Icon(Icons.web), label: 'Sites'),
+          BottomNavigationBarItem(icon: Icon(Icons.apps), label: 'Apps'),
+          BottomNavigationBarItem(icon: Icon(Icons.security), label: 'Sécurité'),
         ],
       ),
     );
