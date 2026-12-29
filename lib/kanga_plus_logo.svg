@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="220" viewBox="0 0 920 220" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">KANGA+ — protection numérique</title>
+  <desc id="desc">Logo vectoriel KANGA+, composé d'un bouclier stylisé avec un K géométrique et d'un nom en capitales.</desc>
+  <defs>
+    <linearGradient id="shield" x1="25" y1="18" x2="168" y2="196" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#173B65"/>
+      <stop offset="1" stop-color="#0B1F38"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="112" y1="36" x2="173" y2="102" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35D6A0"/>
+      <stop offset="1" stop-color="#12A878"/>
+    </linearGradient>
+    <filter id="shadow" x="5" y="4" width="190" height="212" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <!-- Soft grounding shadow -->
+  <path d="M96 17C76 31 54 36 28 40V97C28 141 54 177 96 199C138 177 164 141 164 97V40C138 36 116 31 96 17Z" fill="#0B1F38" opacity=".13" filter="url(#shadow)"/>
+  <!-- Shield -->
+  <path d="M96 12C75 27 52 33 24 37V96C24 145 53 181 96 204C139 181 168 145 168 96V37C140 33 117 27 96 12Z" fill="url(#shield)"/>
+  <path d="M96 27C78 39 58 44 39 47V96C39 136 62 166 96 186C130 166 153 136 153 96V47C134 44 114 39 96 27Z" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="1.5"/>
+  <!-- Geometric K / protected path -->
+  <path d="M72 66V143" stroke="#F7FBFF" stroke-width="12" stroke-linecap="round"/>
+  <path d="M125 69L79 105L128 145" stroke="#F7FBFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Focus / protection accent -->
+  <path d="M137 29V53M125 41H149" stroke="url(#accent)" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="137" cy="41" r="18" stroke="#35D6A0" stroke-opacity=".22" stroke-width="2"/>
+  <!-- Wordmark -->
+  <text x="220" y="133" fill="#102944" font-family="Inter, Manrope, Montserrat, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="2.5">KANGA</text>
+  <text x="594" y="133" fill="#13B783" font-family="Inter, Manrope, Montserrat, Arial, sans-serif" font-size="88" font-weight="800">+</text>
+  <!-- Descriptor -->
+  <text x="226" y="169" fill="#64768A" font-family="Inter, Manrope, Montserrat, Arial, sans-serif" font-size="17" font-weight="600" letter-spacing="4.4">PROTECTION NUMÉRIQUE</text>
+</svg>

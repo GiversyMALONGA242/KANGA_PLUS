@@ -18,10 +18,12 @@ class BetBlockerApp extends StatelessWidget {
       title: 'KANGA+ - Mode Fort',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.red,
+          seedColor: Color(0xFF173B65), // Bleu marine KANGA+
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
+        indicatorColor: Color(0xFF35D6A0), // Vert KANGA+ accent
+        scaffoldBackgroundColor: const Color(0xFF0B1F38), // Bleu nuit foncé
       ),
       home: const HomeScreen(),
       debugShowCheckedModeBanner: false,
@@ -275,7 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Card(
-              color: Colors.red.withOpacity(0.1),
+              color: Colors.white.withOpacity(0.05),
               child: Padding(
                 padding: const EdgeInsets.all(12.0),
                 child: SwitchListTile(
@@ -343,7 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const Text(
               '🔒 Mode Fort Ultra : Code PIN chiffré (SHA-256) défini par l\'utilisateur.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: 12, color: Color(0xFF64768A)), // Gris clair KANGA+
             ),
           ],
         ),
